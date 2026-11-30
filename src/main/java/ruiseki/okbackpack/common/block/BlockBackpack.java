@@ -266,6 +266,21 @@ public class BlockBackpack extends BlockTile implements IBlockModelProvider, Blo
         ForgeDirection facing = getDirectionForHeading(heading);
         TileEntity te = world.getTileEntity(x, y, z);
         if (te instanceof TEBackpack backpack) {
+            // 放置时把物品里存的背包内容灌进方块实体。OKCore 在 26.11.23 起删掉了
+            // BlockTile.onBlockPlacedBy 里的通用搬运逻辑，导致物品里的 NBT 没人接，
+            // 背包放下那一刻内容就没了（捡起来自然是空的）。见 issue #206。
+            if (!world.isRemote && itemIn != null && itemIn.hasTagCompound()) {
+                NBTTagCompound tag = (NBTTagCompound) itemIn.getTagCompound()
+                    .copy();
+                tag.setInteger("x", x);
+                tag.setInteger("y", y);
+                tag.setInteger("z", z);
+                backpack.readFromNBT(tag);
+                // readFromNBT 用反射把 wrapper 字段换成了新反序列化出的实例，
+                // 这里重新挂上槽位变更回调并刷新可访问槽位（setWrapper 内部做这两件事）
+                backpack.setWrapper(backpack.getWrapper());
+                backpack.setChangedAndDispatch();
+            }
             backpack.setFacing(facing);
             if (!world.isRemote) {
                 backpack.getWrapper()
